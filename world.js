@@ -163,13 +163,13 @@ function planksX(parent, x, y, z, w = 1.9) { // boarded-up cross
 const CLOSED = { sub: 'CLOSED', bg: '#7d828c', edge: '#4d525c', fg: '#e9ebef', subBg: '#b9423c', height: 1.9 };
 
 // ---------------------------------------------------------------- buildings (door on local +Z)
-function servicesShack() {
+function servicesShack(locked) { // locked: the token may not list services (a permissions lock, not a closed product)
   const g = new THREE.Group();
   mesh(box(6.4, 0.3, 6), M(0xb9823f), 0, 0.15, 0, g); // deck
   mesh(box(5.4, 3.2, 4.6), M(0xfff1d6), 0, 1.9, -0.3, g);
   const roof = mesh(cone(4.6, 2.6, 4), M(ORANGE), 0, 4.8, -0.3, g); roof.rotation.y = Math.PI / 4;
   mesh(box(0.5, 0.9, 0.5), M(0xfff1d6), 1.3, 5.2, -1, g); // chimney
-  const glow = new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffc24d, emissiveIntensity: 1.6 });
+  const glow = locked ? M(0x4a3b2c, { roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffc24d, emissiveIntensity: 1.6 });
   mesh(box(1.9, 2.5, 0.2), M(0x8a5a2b), 0, 1.55, 2.0, g); // frame
   const door = mesh(box(1.5, 2.2, 0.12), glow, 0, 1.4, 2.08, g); door.castShadow = false;
   for (const sx of [-1.9, 1.9]) {
@@ -179,9 +179,24 @@ function servicesShack() {
     const l = mesh(sph(0.26, 8, 6), glow, sx * 1.45, 2.05, 2.75, g); l.castShadow = false;
   }
   mesh(box(2.2, 0.06, 1.3), M(ORANGE), 0, 0.33, 2.3, g); // welcome mat
+  for (let i = 0; i < 6; i++) { const a = mesh(box(0.9, 0.12, 1.2), M(i % 2 ? 0xffffff : ORANGE), -2.25 + i * 0.9, 3.35, 2.4, g); a.rotation.x = 0.35; } // awning stripes
+  if (locked) { // lights off, chains and a big padlock across the door
+    const chain = M(0x3a3d44, { roughness: 0.5 });
+    for (const rz of [0.75, -0.75]) { const c = mesh(box(3.1, 0.2, 0.16), chain, 0, 1.5, 2.2 + (rz > 0 ? 0 : 0.06), g); c.rotation.z = rz; }
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc933, emissive: 0xb37400, emissiveIntensity: 0.5, flatShading: true });
+    mesh(box(0.85, 0.7, 0.3), gold, 0, 1.4, 2.36, g);
+    const sh = mesh(new THREE.TorusGeometry(0.26, 0.08, 6, 12, Math.PI), chain, 0, 1.75, 2.36, g); sh.castShadow = false;
+    mesh(box(0.12, 0.26, 0.34), M(0x3a2a08), 0, 1.38, 2.37, g); // keyhole
+    // big floating padlock where the OPEN arrow would be, so the lock reads from across the village
+    const big = new THREE.Group(); big.rotation.y = Math.PI / 4; g.add(big);
+    mesh(box(1.5, 1.2, 0.5), gold, 0, 0, 0, big);
+    const bs = mesh(new THREE.TorusGeometry(0.46, 0.13, 6, 14, Math.PI), chain, 0, 0.6, 0, big); bs.castShadow = false;
+    mesh(box(0.2, 0.46, 0.56), M(0x3a2a08), 0, -0.05, 0, big);
+    updaters.push((t) => { big.position.set(0, 5.6 + Math.sin(t * 2) * 0.15, 4.3); });
+    const s = label('Services', { sub: 'LOCKED', subBg: '#d98a00', height: 2.3 }); s.position.set(0, 8.6, 0); g.add(s);
+    return g;
+  }
   const pl = new THREE.PointLight(0xffb040, 30, 12); pl.position.set(0, 2, 3.6); g.add(pl);
-  // awning stripes
-  for (let i = 0; i < 6; i++) { const a = mesh(box(0.9, 0.12, 1.2), M(i % 2 ? 0xffffff : ORANGE), -2.25 + i * 0.9, 3.35, 2.4, g); a.rotation.x = 0.35; }
   // bobbing arrow
   const arrow = new THREE.Group(); arrow.scale.setScalar(1.6); g.add(arrow);
   const am = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb300, emissiveIntensity: 0.8, flatShading: true });
@@ -383,9 +398,10 @@ function buildVillage(data) {
     return a;
   }
   // sandy path hub
+  const denied = data.servicesDenied; // e.g. "missing scopes: services:read"
   const hub = mesh(cyl(4.2, 4.2, 0.06, 24), M(0xe9cd8f), 0, 0.03, 0, g); hub.castShadow = false;
   const places = [
-    { make: servicesShack, x: 3, z: -12.5, ry: 0, r: 3.9, open: true, name: 'Services' },
+    { make: () => servicesShack(!!denied), x: 3, z: -12.5, ry: 0, r: 3.9, open: true, name: 'Services' },
     { make: lighthouse, x: 20, z: 0, ry: 0, r: 3.0, name: 'Runtime' },
     { make: gateway, x: -12.5, z: 3, ry: Math.PI / 2, r: 3.2, name: 'AI Gateway' },
     { make: burrows, x: -5, z: 17, ry: Math.PI / 2, r: 4.0, name: 'Agents' },
@@ -397,7 +413,8 @@ function buildVillage(data) {
     const ix = pl.x + front.x * (pl.r + 1.2), iz = pl.z + front.z * (pl.r + 1.2);
     // stepping stones from hub
     for (let k = 0.3; k < 0.95; k += 0.16) { const st = mesh(cyl(0.55, 0.55, 0.08, 7), M(0xd9b877), ix * k, 0.04, iz * k, g); st.castShadow = false; st.rotation.y = k * 9; }
-    if (pl.open) addInter(a, b, ix, iz, 3.4, 'enter Services', () => travel('lagoon'));
+    if (pl.open && denied) addInter(a, b, ix, iz, 3.4, 'try the door', () => toast(/^missing scope/.test(denied) ? `Locked — token is ${denied}` : `Services are locked — ${denied}`));
+    else if (pl.open) addInter(a, b, ix, iz, 3.4, 'enter Services', () => travel('lagoon'));
     else addInter(a, b, ix, iz, 3.4, `knock on ${pl.name}`, () => toast(`${pl.name} — Unavailable`));
   }
   return a;
@@ -615,7 +632,17 @@ resize();
   }
   setArea('village', true);
   const st = $('status');
-  if (data.ok) { st.classList.add('ok'); $('status-text').textContent = `Project: ${data.project} · ${data.services.length} service${data.services.length === 1 ? '' : 's'}`; }
+  if (data.ok) {
+    st.classList.add('ok');
+    const denied = data.servicesDenied;
+    $('status-text').textContent = `Project: ${data.project} · ${denied ? 'services locked' : `${data.services.length} service${data.services.length === 1 ? '' : 's'}`}`;
+    // the token's scopes as pills, plus the missing ones (from "missing scopes: a, b") in red
+    const missing = /^missing scopes?:/.test(denied || '') ? denied.replace(/^[^:]*:/, '').split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const pill = (text, cls) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; $('scopes').append(el); };
+    if ((data.scopes || []).length || missing.length) pill('scopes', 'lbl');
+    for (const s of data.scopes || []) pill(s, 'scope');
+    for (const s of missing) pill(`✕ ${s}`, 'scope missing');
+  }
   else { st.classList.add('bad'); $('status-text').textContent = `No access to Aiven API — ${data.reason}`; }
   $('loading').classList.add('off');
 

@@ -26,6 +26,11 @@
   #status.bad { border-color:#ff8a65; }
   #status.bad .dot { background:#ff4d4d; box-shadow:0 0 8px #ff4d4d; }
   #area { margin-left:auto; }
+  #scopes { gap:6px; padding:6px 8px 6px 14px; white-space:nowrap; font:700 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #scopes:empty { display:none; }
+  #scopes .lbl { text-transform:uppercase; letter-spacing:1px; font-size:11px; color:#aeb9e6; margin-right:2px; }
+  #scopes .scope { border:1.5px solid #3ddc84; color:#c9ffe0; border-radius:999px; padding:4px 10px; }
+  #scopes .scope.missing { border-color:#ff6b5e; background:#c8362c; color:#fff; }
   #hint { position:fixed; left:16px; bottom:16px; border-radius:14px; font-size:13px; font-weight:500; opacity:.92; pointer-events:none; }
   kbd { background:#fff; color:var(--navy); border-radius:5px; padding:1px 6px; font:700 12px ui-monospace, monospace;
     box-shadow:0 2px 0 #b9c0d8; margin:0 1px; }
@@ -85,6 +90,7 @@
     <span><b>3D</b> Aiven Console</span>
   </div>
   <div id="status" class="chip"><span class="dot"></span><span id="status-text">connecting to Aiven…</span></div>
+  <div id="scopes" class="chip"></div>
   <div id="area" class="chip">Beach</div>
 </div>
 

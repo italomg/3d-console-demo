@@ -2,8 +2,10 @@
 //
 // loadReal() -> Promise<
 //   | { ok: false, reason: string }                      // token missing / rejected (401/403/network error)
-//   | { ok: true, project: string, services: Service[] }
+//   | { ok: true, project: string, services: Service[], scopes: string[], servicesDenied: string | null }
 // >
+// scopes = the JWT's `scope` claim; servicesDenied = the API's 403 message (e.g. "missing scopes: services:read")
+// when listing services was refused and so none could be read, else null.
 // Service = { name, type, state, plan, cloud, uri, params: { host, port, user, password, dbname, sslmode } }
 //
 // Flow: the platform sidecar adds `X-Aiven-Access-Token` to requests reaching the container, nginx echoes it at
@@ -71,7 +73,8 @@ export async function loadReal() {
   const claims = decodeClaims(token);
   const base = (query.get('api') || claims.aud || '').replace(/\/+$/, '');
   if (!base) return { ok: false, reason: 'token has no aud claim (API base URL unknown)' };
-  log(`token received: scopes "${claims.scope ?? ''}", API base (aud) ${base}`);
+  const scopes = [claims.scope ?? ''].flat().join(' ').split(/[\s,]+/).filter(Boolean); // string or array claim
+  log(`token received: scopes "${scopes.join(' ')}", API base (aud) ${base}`);
 
   // Throws an Error carrying .status and a '<status> <message>' text on any non-2xx or network failure.
   async function get(path) {
@@ -83,7 +86,7 @@ export async function loadReal() {
     }
     const body = await r.json().catch(() => ({}));
     log(`GET /v1${path.split('?')[0]} -> ${r.status}`);
-    if (!r.ok) throw Object.assign(new Error(`${r.status} ${body.message || r.statusText}`), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(`${r.status} ${body.message || r.statusText}`), { status: r.status, apiMessage: body.message });
     return body;
   }
 
@@ -99,6 +102,7 @@ export async function loadReal() {
   const services = [];
   let project = projects[0] || '';
   let firstFound = false;
+  let denied = null; // message of a 403 on a service listing (typically a missing scope)
   for (const name of projects) {
     const projectPath = `/project/${encodeURIComponent(name)}/service`;
     let list;
@@ -106,6 +110,7 @@ export async function loadReal() {
       list = (await get(projectPath)).services || [];
     } catch (e) {
       log(`skipping project ${name}: ${e.message}`);
+      if (e.status === 403) denied ??= e.apiMessage || e.message;
       continue;
     }
     for (const item of list) {
@@ -133,6 +138,7 @@ export async function loadReal() {
     }
   }
 
-  log(`done: ${services.length} service(s), project "${project}"`);
-  return { ok: true, project, services };
+  const servicesDenied = services.length ? null : denied;
+  log(`done: ${services.length} service(s), project "${project}"${servicesDenied ? `, services denied: ${servicesDenied}` : ''}`);
+  return { ok: true, project, services, scopes, servicesDenied };
 }

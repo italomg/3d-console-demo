@@ -4,8 +4,10 @@
 //
 //   loadAivenData() -> Promise<
 //     | { ok: false, reason: string }                      // token missing / rejected by Aiven API
-//     | { ok: true, project: string, services: Service[] }
+//     | { ok: true, project: string, services: Service[], scopes: string[], servicesDenied: string | null }
 //   >
+//   scopes = the token's scopes; servicesDenied = the API's refusal (e.g. "missing scopes: services:read") when
+//   the project is visible but its services may not be listed (services is then []), else null.
 //
 //   Service = { name, type /* 'pg' */, state /* 'RUNNING' */, plan, cloud,
 //               uri,  /* full postgres://user:pass@host:port/db?sslmode=require */
@@ -27,6 +29,8 @@ function mockOk() {
   return {
     ok: true,
     project: 'crabby-project',
+    scopes: ['projects:read', 'accounts:read', 'services:read'],
+    servicesDenied: null,
     services: [
       {
         name: 'pg-demo',
@@ -41,6 +45,17 @@ function mockOk() {
   };
 }
 
+// token accepted, project visible, but no services:read scope
+function mockNoScope() {
+  return {
+    ok: true,
+    project: 'crabby-project',
+    scopes: ['projects:read', 'accounts:read'],
+    services: [],
+    servicesDenied: 'missing scopes: services:read',
+  };
+}
+
 function mockDenied() {
   return { ok: false, reason: '401 token not accepted' };
 }
@@ -50,6 +65,10 @@ export async function loadAivenData() {
   if (mock === 'ok') {
     await sleep(700); // let the "connecting…" state be seen
     return mockOk();
+  }
+  if (mock === 'noscope') {
+    await sleep(700);
+    return mockNoScope();
   }
   if (mock === 'denied') {
     await sleep(700);
